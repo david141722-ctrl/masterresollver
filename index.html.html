@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solver Master v9.0 - Tabela de Parâmetros e Vértices</title>
+    <style>
+        :root { --primary: #002b5b; --secondary: #27ae60; --accent: #f39c12; --bg: #f4f7f6; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg); padding: 15px; color: #2d3436; }
+        .paper { max-width: 1100px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,0.2); border-top: 15px solid var(--primary); }
+        
+        h1, h2, h3 { color: var(--primary); text-transform: uppercase; border-bottom: 2px solid #eee; padding-bottom: 5px; }
+        .math-box { background: #2d3436; color: #f5f6fa; padding: 20px; font-family: 'Courier New', monospace; border-radius: 8px; margin: 15px 0; font-size: 0.9em; }
+        
+        table { width: 100%; border-collapse: collapse; margin: 15px 0; }
+        th { background: var(--primary); color: white; padding: 12px; border: 1px solid #ddd; }
+        td { border: 1px solid #ddd; padding: 10px; text-align: center; font-weight: bold; }
+        input { width: 80%; padding: 6px; text-align: center; border: 1px solid #ccc; border-radius: 4px; }
+
+        canvas { background: #fff; border: 2px solid var(--primary); display: block; margin: 20px auto; width: 100%; max-width: 850px; border-radius: 8px; }
+        
+        .status-binding { color: #d63031; font-weight: bold; }
+        .status-slack { color: var(--secondary); font-weight: bold; }
+        
+        .btn-solve { background: var(--secondary); color: white; width: 100%; padding: 25px; font-size: 1.6em; border: none; cursor: pointer; border-radius: 8px; font-weight: bold; margin-top: 20px; transition: 0.3s; }
+        
+        .report-section { display: none; margin-top: 30px; animation: fadeIn 0.5s; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        
+        .param-table { background: #fffbe6; } /* Destaque para a tabela de parâmetros */
+    </style>
+</head>
+<body>
+
+<div class="paper">
+    <h1 style="text-align:center;">Solver de Pesquisa Operacional v9.0</h1>
+    <p style="text-align:center; font-weight:bold; color: #7f8c8d;">Dossiê Completo: Parâmetros, Modelagem e Vértices</p>
+
+    <div class="no-print">
+        <h3>1. Configuração de Entrada</h3>
+        <div style="margin-bottom: 15px; text-align:center;">
+            <button onclick="addRow()">+ Adicionar Origem</button>
+            <button onclick="addColumn()">+ Adicionar Destino</button>
+        </div>
+        <table id="inputTable">
+            <thead>
+                <tr id="header-row">
+                    <th>Nomes das Células</th>
+                    <th><input type="text" value="D1"></th>
+                    <th>Oferta (s<sub>i</sub>)</th>
+                </tr>
+            </thead>
+            <tbody id="table-body">
+                <tr>
+                    <td><input type="text" value="O1"></td>
+                    <td><input type="number" class="cost" value="10"></td>
+                    <td><input type="number" class="supply" value="100"></td>
+                </tr>
+            </tbody>
+            <tfoot>
+                <tr id="footer-row">
+                    <th>Demanda (d<sub>j</sub>)</th>
+                    <td><input type="number" class="demand" value="80"></td>
+                    <th>Σ</th>
+                </tr>
+            </tfoot>
+        </table>
+        <button class="btn-solve" onclick="executarSolverCompleto()">EXECUTAR SOLVER E GERAR TABELAS</button>
+    </div>
+
+    <div id="report" class="report-section">
+        
+        <div class="card">
+            <h3>2. Tabela de Parâmetros do Modelo (Matriz de Custos)</h3>
+            <p style="font-size: 13px;">Esta tabela organiza os coeficientes técnicos (custos) e os limites de disponibilidade e necessidade.</p>
+            <div id="container-parametros"></div>
+        </div>
+
+        <div class="card">
+            <h3>3. Modelagem Matemática (Formulação Primal)</h3>
+            <div id="modelagem-math" class="math-box"></div>
+        </div>
+
+        <div class="card">
+            <h3>4. Visualização de Vértices (Rede de Fluxo)</h3>
+            <canvas id="canvasRede" width="850" height="400"></canvas>
+        </div>
+
+        <div class="card">
+            <h3>5. Relatório de Sensibilidade e Restrições</h3>
+            <table id="sens-table">
+                <thead>
+                    <tr><th>Restrição</th><th>Status</th><th>Uso Final</th><th>Limite Original</th><th>Folga (Slack)</th></tr>
+                </thead>
+                <tbody id="sens-body"></tbody>
+            </table>
+        </div>
+
+        <div style="background: var(--primary); color:white; padding:20px; text-align:center; border-radius:8px;">
+            <h2 style="color:white; border:none; margin:0;">Custo Total Ótimo (Z) = <span id="res-z" style="color:var(--secondary)">R$ 0,00</span></h2>
+        </div>
+    </div>
+</div>
+
+<script>
+function addRow() {
+    const tbody = document.getElementById('table-body');
+    const cols = document.getElementById('header-row').cells.length;
+    const row = tbody.insertRow();
+    row.innerHTML = `<td><input type="text" value="O${tbody.rows.length}"></td>`;
+    for(let i=0; i < cols-2; i++) { row.innerHTML += `<td><input type="number" class="cost" value="0"></td>`; }
+    row.innerHTML += `<td><input type="number" class="supply" value="0"></td>`;
+}
+
+function addColumn() {
+    const header = document.getElementById('header-row');
+    const footer = document.getElementById('footer-row');
+    const bodyRows = document.querySelectorAll('#table-body tr');
+    const th = document.createElement('th');
+    th.innerHTML = `<input type="text" value="D${header.cells.length - 1}">`;
+    header.insertBefore(th, header.cells[header.cells.length - 1]);
+    bodyRows.forEach(row => {
+        const td = document.createElement('td');
+        td.innerHTML = `<input type="number" class="cost" value="0">`;
+        row.insertBefore(td, row.cells[row.cells.length - 1]);
+    });
+    const fTd = document.createElement('td');
+    fTd.innerHTML = `<input type="number" class="demand" value="0">`;
+    footer.insertBefore(fTd, footer.cells[footer.cells.length - 1]);
+}
+
+function executarSolverCompleto() {
+    const sOrig = Array.from(document.querySelectorAll('.supply')).map(i => Number(i.value));
+    const dOrig = Array.from(document.querySelectorAll('.demand')).map(i => Number(i.value));
+    const nO = Array.from(document.querySelectorAll('#table-body tr td:first-child input')).map(i => i.value);
+    const nD = Array.from(document.querySelectorAll('#header-row th input')).map(i => i.value);
+    let costs = [];
+    document.querySelectorAll('#table-body tr').forEach((row, i) => {
+        costs[i] = Array.from(row.querySelectorAll('.cost')).map(input => Number(input.value));
+    });
+
+    // --- GERAÇÃO DA TABELA DE PARÂMETROS ---
+    let paramHTML = `<table class="param-table"><thead><tr><th>Origem \\ Destino</th>`;
+    nD.forEach(nome => paramHTML += `<th>${nome}</th>`);
+    paramHTML += `<th>Oferta (s<sub>i</sub>)</th></tr></thead><tbody>`;
+    nO.forEach((nome, i) => {
+        paramHTML += `<tr><td>${nome}</td>`;
+        costs[i].forEach(c => paramHTML += `<td>R$ ${c}</td>`);
+        paramHTML += `<td>${sOrig[i]}</td></tr>`;
+    });
+    paramHTML += `<tr><td><strong>Demanda (d<sub>j</sub>)</strong></td>`;
+    dOrig.forEach(val => paramHTML += `<td>${val}</td>`);
+    paramHTML += `<td>Σ = ${sOrig.reduce((a,b)=>a+b,0)}</td></tr></tbody></table>`;
+    document.getElementById('container-parametros').innerHTML = paramHTML;
+
+    // --- MODELAGEM MATEMÁTICA ---
+    let math = `<strong>Min Z = </strong>`;
+    let termosZ = [];
+    for(let i=0; i<sOrig.length; i++) for(let j=0; j<dOrig.length; j++) termosZ.push(`${costs[i][j]}x<sub>${i+1}${j+1}</sub>`);
+    math += termosZ.join(" + ") + "<br><br><strong>Restrições:</strong><br>";
+    nO.forEach((n, i) => math += `Σ x<sub>${i+1}j</sub> ≤ ${sOrig[i]} (${n})<br>`);
+    nD.forEach((n, j) => math += `Σ x<sub>i${j+1}</sub> = ${dOrig[j]} (${n})<br>`);
+    document.getElementById('modelagem-math').innerHTML = math;
+
+    // --- RESOLUÇÃO (CUSTO MÍNIMO) ---
+    let sCur = [...sOrig], dCur = [...dOrig], z = 0, aloc = [];
+    while (Math.max(...sCur) > 0 && Math.max(...dCur) > 0) {
+        let minC = Infinity, r = -1, c = -1;
+        for(let i=0; i<sCur.length; i++){
+            for(let j=0; j<dCur.length; j++){
+                if(sCur[i]>0 && dCur[j]>0 && costs[i][j] < minC){ minC = costs[i][j]; r = i; c = j; }
+            }
+        }
+        if(r===-1) break;
+        let q = Math.min(sCur[r], dCur[c]);
+        z += q * minC;
+        aloc.push({r, c, q, cost: minC});
+        sCur[r] -= q; dCur[c] -= q;
+    }
+
+    // --- DESENHO DOS VÉRTICES (CANVAS) ---
+    const canvas = document.getElementById('canvasRede');
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const xO = 150, xD = 700;
+    const gO = canvas.height / (sOrig.length + 1), gD = canvas.height / (dOrig.length + 1);
+    aloc.forEach(a => {
+        ctx.beginPath(); ctx.moveTo(xO, gO*(a.r+1)); ctx.lineTo(xD, gD*(a.c+1));
+        ctx.strokeStyle = '#27ae60'; ctx.lineWidth = 2 + (a.q/20); ctx.stroke();
+    });
+    nO.forEach((n, i) => {
+        ctx.beginPath(); ctx.arc(xO, gO*(i+1), 15, 0, 7); ctx.fillStyle = '#002b5b'; ctx.fill();
+        ctx.fillStyle = '#002b5b'; ctx.fillText(n, xO-120, gO*(i+1)+5);
+    });
+    nD.forEach((n, i) => {
+        ctx.beginPath(); ctx.arc(xD, gD*(i+1), 15, 0, 7); ctx.fillStyle = '#57606f'; ctx.fill();
+        ctx.fillStyle = '#57606f'; ctx.fillText(n, xD+30, gD*(i+1)+5);
+    });
+
+    // --- SENSIBILIDADE ---
+    let sensHTML = "";
+    sOrig.forEach((val, i) => {
+        let status = (sCur[i] === 0) ? `<span class="status-binding">Binding (Gargalo)</span>` : `<span class="status-slack">Slack (Folga)</span>`;
+        sensHTML += `<tr><td>Oferta ${nO[i]}</td><td>${status}</td><td>${val - sCur[i]}</td><td>${val}</td><td>${sCur[i]}</td></tr>`;
+    });
+    document.getElementById('sens-body').innerHTML = sensHTML;
+
+    document.getElementById('report').style.display = 'block';
+    document.getElementById('res-z').innerText = `R$ ${z.toLocaleString('pt-BR')}`;
+}
+</script>
+</body>
+</html>
